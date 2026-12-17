@@ -1,10 +1,10 @@
 import streamlit as st
 from pathlib import Path
-from langchain.agents import create_sql_agent
-from langchain.sql_database import SQLDatabase
-from langchain.agents.agent_types import AgentType
-from langchain.callbacks import StreamlitCallbackHandler
-from langchain.agents.agent_toolkits import SQLDatabaseToolkit
+from langchain_community.agent_toolkits import create_sql_agent
+from langchain_community.utilities import SQLDatabase
+from langchain_classic.agents import AgentType
+from langchain_community.callbacks.streamlit import StreamlitCallbackHandler
+from langchain_community.agent_toolkits import SQLDatabaseToolkit
 from sqlalchemy import create_engine
 import sqlite3
 from langchain_groq import ChatGroq
@@ -37,7 +37,12 @@ if not api_key:
     st.info("Please add the groq api key")
 
 ## LLM model
-llm=ChatGroq(groq_api_key=api_key,model_name="Llama3-8b-8192",streaming=True)
+llm = ChatGroq(
+    groq_api_key=api_key,
+    model="openai/gpt-oss-120b",
+    temperature=0,
+    streaming=False
+)
 
 @st.cache_resource(ttl="2h")
 def configure_db(db_uri,mysql_host=None,mysql_user=None,mysql_password=None,mysql_db=None):
@@ -60,11 +65,12 @@ else:
 ## toolkit
 toolkit=SQLDatabaseToolkit(db=db,llm=llm)
 
-agent=create_sql_agent(
+agent = create_sql_agent(
     llm=llm,
     toolkit=toolkit,
     verbose=True,
-    agent_type=AgentType.ZERO_SHOT_REACT_DESCRIPTION
+    agent_type="tool-calling",
+    max_iterations=10
 )
 
 if "messages" not in st.session_state or st.sidebar.button("Clear message history"):
@@ -81,7 +87,10 @@ if user_query:
 
     with st.chat_message("assistant"):
         streamlit_callback=StreamlitCallbackHandler(st.container())
-        response=agent.run(user_query,callbacks=[streamlit_callback])
+        response = agent.invoke(
+    {"input": user_query},
+    config={"callbacks": [streamlit_callback]}
+)["output"]
         st.session_state.messages.append({"role":"assistant","content":response})
         st.write(response)
 
